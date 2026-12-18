@@ -98,3 +98,24 @@ Integrating the noisy acceleration back suppresses the noise (integration cancel
 - **Naive Analysis:** At face value, Cadmium appeared to be the primary driver of malignancy with a very high correlation (**0.880**), while Benzene had a much lower correlation (**0.385**).
 - **Accounting for the Confounding Variable:** When restricting the dataset to a specific group where the `pollution_index` was similar (between 40 and 60), the association completely flipped. The correlation for Benzene jumped to **0.702**, while the correlation for Cadmium dropped significantly to **0.316**.
 - **Final Conclusion:** **Benzene** is the actual chemical driving the malignancy. Cadmium only looked guilty in the naive analysis because of the hidden confounding variable (`pollution_index`).
+
+## PW5 — Signal processing: where was the earthquake, and how strong?
+
+Two seismograms (A and B; channels Z, N, E; 100 Hz) are analysed with one function, `analyse(csv_file)`.
+
+PW5/
+- data/seismogram_A.csv, seismogram_B.csv: input records
+- analyse.py: band-pass 0.5–10 Hz, envelope (0.5 s), tP, tS, R, origin time, PGV, M. Writes results/events.csv
+- report.py: reads events.csv, writes results/report.txt
+- make_figures.py: all figures for the PW5 README
+- Snakefile: rules `analyse`, `report`, `all`
+- figures/, results/, README.md (figures + answers to all "why" questions)
+
+Run: `cd PW5 && snakemake --cores 1`
+
+| Earthquake | tP (s) | tS (s) | R (km) | PGV (cm/s) | M |
+|---|---|---|---|---|---|
+| A | 108.42 | 144.08 | 306 | 1.51 | 6.7 |
+| B | 84.25 | 102.43 | 156 | 0.57 | 5.4 |
+
+B was closer, A was stronger. The bonus (phone seismometer) was not done.
