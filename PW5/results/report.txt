@@ -1,3 +1,4 @@
-Earthquake seismogram_A.csv: P arrives at 108.4 s, S at 144.1 s, so it was about 306 km away (1 s error in tS changes this by 8.6 km). It happened at t = 59.0 s. Peak ground velocity 1.510 cm/s, magnitude 6.66.
-Earthquake seismogram_B.csv: P arrives at 0.0 s, S at 2.0 s, so it was about 17 km away (1 s error in tS changes this by 8.6 km). It happened at t = -2.8 s. Peak ground velocity 0.000 cm/s, magnitude -1.98.
-Closer earthquake: seismogram_B.csv. Stronger earthquake: seismogram_A.csv.
+Earthquake A: P at 108.42 s, S at 144.08 s, distance 306 km, origin time 59.0 s, PGV 1.51 cm/s, magnitude 6.7.
+Earthquake B: P at 84.25 s, S at 102.43 s, distance 156 km, origin time 59.1 s, PGV 0.57 cm/s, magnitude 5.4.
+
+Closer: earthquake B. Stronger: earthquake A.

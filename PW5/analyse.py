@@ -1,67 +1,67 @@
-import os
+"""PW5 - seismogram analysis: filter, envelopes, tP, tS, R, PGV, M."""
 import numpy as np
 import pandas as pd
+from scipy.signal import find_peaks
 
 VP, VS = 6.2, 3.6          # km/s
-A_HZ, B_HZ = 0.5, 10.0     # band-pass cut-offs (Hz)
-WINDOW_S = 0.5             # envelope window (s)
-FILES = ["data/seismogram_A.csv", "data/seismogram_B.csv"]
+A_CUT, B_CUT = 0.5, 10.0   # Hz band-pass cut-offs
+WIN = 0.5                  # s, envelope window
+
+
+def bandpass(x, fs, a, b):
+    """Keep only the frequencies between a and b Hz (FFT -> zero -> iFFT)."""
+    X = np.fft.fft(x)
+    f = np.fft.fftfreq(len(x), 1 / fs)
+    X[(np.abs(f) < a) | (np.abs(f) > b)] = 0
+    return np.fft.ifft(X).real
+
+
+def envelope(x, fs, win_s):
+    """Moving average of |x| over a window of win_s seconds."""
+    w = max(1, int(round(win_s * fs)))
+    return np.convolve(np.abs(x), np.ones(w) / w, mode="same")
 
 
 def load(csv_file):
     d = pd.read_csv(csv_file)
-    cols = ["time_s", "Z", "N", "E"]
-    for c in cols:   # tolerate text cells / decimal commas -> numbers (bad cells become NaN)
-        d[c] = pd.to_numeric(d[c].astype(str).str.strip().str.replace(",", ".", regex=False),
-                             errors="coerce")
-    bad = int(d[cols].isna().sum().sum())
-    if bad:
-        print(f"WARNING {csv_file}: {bad} non-numeric/missing cells, filled by interpolation")
-        d[cols] = d[cols].interpolate(limit_direction="both")
     t = d["time_s"].to_numpy()
-    fs = 1.0 / (t[1] - t[0])
+    fs = 1 / (t[1] - t[0])
     return t, fs, d["Z"].to_numpy(), d["N"].to_numpy(), d["E"].to_numpy()
-
-
-def bandpass(x, fs, a, b):
-    X = np.fft.fft(x)
-    f = np.fft.fftfreq(len(x), d=1 / fs)
-    X[(np.abs(f) < a) | (np.abs(f) > b)] = 0     # delete everything outside a..b Hz
-    return np.fft.ifft(X).real
-
-
-def envelope(x, fs, window_s):
-    w = max(1, int(round(window_s * fs)))
-    return np.convolve(np.abs(x), np.ones(w) / w, mode="same")
-
-
-def pick_arrivals(t, envZ, envH):
-    tP = t[np.argmax(envZ > 0.05 * envZ.max())]
-    idx = np.flatnonzero((t > tP + 2.0) & (envH > 0.10 * envH.max()))
-    if len(idx) == 0:
-        raise ValueError("no S arrival found")
-    return tP, t[idx[0]]
 
 
 def analyse(csv_file):
     t, fs, Z, N, E = load(csv_file)
-    Zf, Nf, Ef = (bandpass(c, fs, A_HZ, B_HZ) for c in (Z, N, E))
-    envZ = envelope(Zf, fs, WINDOW_S)
-    envH = envelope(np.sqrt(Nf**2 + Ef**2), fs, WINDOW_S)
-    tP, tS = pick_arrivals(t, envZ, envH)
-    k = 1 / VS - 1 / VP
-    R = (tS - tP) / k                                   # km
-    dR_per_s = 1 / k                                    # km change per 1 s error in tS
-    origin = tP - R / VP                                # s (same clock as time_s)
-    pgv = np.max(np.sqrt(N**2 + E**2)) * 100            # m/s -> cm/s, raw record
-    M = (np.log10(pgv) + np.log10(R) + 1.0) / 0.55
-    return {"file": os.path.basename(csv_file), "fs_Hz": fs, "t_P_s": tP, "t_S_s": tS,
-            "R_km": R, "dR_per_1s_km": dR_per_s, "origin_time_s": origin,
-            "PGV_cm_s": pgv, "M": M}
+
+    # step 3: filter
+    Zf, Nf, Ef = (bandpass(c, fs, A_CUT, B_CUT) for c in (Z, N, E))
+
+    # step 4: envelopes
+    envZ = envelope(Zf, fs, WIN)
+    envH = envelope(np.sqrt(Nf**2 + Ef**2), fs, WIN)
+
+    # step 5: arrival times (start of shaking, not the maximum)
+    tP = t[np.argmax(envZ > 0.05 * envZ.max())]
+    after = t > tP + 2.0
+    iS = np.argmax((envH > 0.10 * envH.max()) & after)
+    tS = t[iS]
+    peaks, _ = find_peaks(envH, height=0.5 * envH.max())
+    t_max = t[peaks[np.argmax(envH[peaks])]]
+
+    # step 6: distance and origin time
+    R = (tS - tP) / (1 / VS - 1 / VP)
+    t0 = tP - R / VP
+
+    # step 8: magnitude from the RAW horizontal record
+    PGV = np.sqrt(N**2 + E**2).max() * 100          # m/s -> cm/s
+    M = (np.log10(PGV) + np.log10(R) + 1.0) / 0.55
+
+    return dict(file=str(csv_file), tP_s=tP, tS_s=tS, t_Smax_s=t_max, R_km=R,
+                origin_s=t0, PGV_cm_s=PGV, M=M)
 
 
 if __name__ == "__main__":
-    rows = [analyse(f) for f in FILES]
+    rows = [analyse(f"data/seismogram_{k}.csv") for k in ("A", "B")]
+    import os
     os.makedirs("results", exist_ok=True)
-    pd.DataFrame(rows).to_csv("results/events.csv", index=False)
-    print(pd.DataFrame(rows).round(3).to_string(index=False))
+    pd.DataFrame(rows).round(3).to_csv("results/events.csv", index=False)
+    print(pd.DataFrame(rows).round(3).to_string())
